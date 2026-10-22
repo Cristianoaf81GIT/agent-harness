@@ -29,8 +29,12 @@ which has a free tier with no credit card:
 ```bash
 LLM_PROVIDER=groq            # default
 GROQ_API_KEY=gsk-...         # console.groq.com/keys
-LLM_MODEL=openai/gpt-oss-120b
 ```
+
+Leave `LLM_MODEL` unset and each provider falls back to its own default
+(`openai/gpt-oss-120b` for Groq, `qwen3:1.7b` for Ollama). Set it only to pin a
+specific model. That keeps switching providers to a single line — see
+[Switching providers](#switching-providers).
 
 To use the official OpenAI API instead, set `LLM_PROVIDER=openai` and
 `OPENAI_API_KEY`. `openai/gpt-oss-20b` is a faster, cheaper alternative to the
@@ -42,7 +46,79 @@ chapter lands. Importing `harness.llm` also publishes the resolved key and
 endpoint as `OPENAI_API_KEY` / `OPENAI_BASE_URL`, so a bare `OpenAI()` — as
 used in the course's `harness/agent.py` — reaches the same provider.
 
+## Running locally (no API key, no GPU)
+
+[Ollama](https://ollama.com) serves an OpenAI-compatible endpoint, so the
+harness talks to it unchanged. It runs on CPU and stays inside a couple of GB
+of RAM.
+
+```bash
+ollama serve                # start the server
+ollama pull qwen3:1.7b      # 1.4 GB on disk, ~1.9 GB RAM
+```
+
+## Switching providers
+
+Groq is the default. When you run out of tokens, switching to the local model
+is a single line in `.env`:
+
+```diff
+- LLM_PROVIDER=groq
++ LLM_PROVIDER=ollama
+```
+
+Nothing else needs to change: `LLM_MODEL` is commented out, so Ollama picks up
+its own default (`qwen3:1.7b`) instead of inheriting the Groq model id. Start
+`ollama serve` first, then run the agent again.
+
+To go back, restore `LLM_PROVIDER=groq`. You can also override per run without
+touching `.env`:
+
+```bash
+LLM_PROVIDER=ollama python -m harness.agent
+```
+
+If you *do* pin `LLM_MODEL` in `.env`, remember it applies to whichever provider
+is active — that is the one case where the provider and the model can disagree.
+
+`OLLAMA_API_KEY` is optional — Ollama ignores the credential, but the OpenAI
+SDK refuses to start without one, so the provider supplies the placeholder
+`ollama` when nothing is configured.
+
+Models small enough for a laptop, measured on a 16-thread CPU:
+
+| Model | Disk | RAM | Speed | Tool calling |
+| --- | --- | --- | --- | --- |
+| `qwen3:0.6b` | 522 MB | ~1.2 GB | ~31 tok/s | yes |
+| `qwen3:1.7b` | 1.4 GB | ~1.9 GB | ~14 tok/s | yes |
+
+`qwen3` is a *thinking* model. Ollama ignores `think: false` on the
+`/v1/chat/completions` route, so pass `reasoning_effort: "none"` instead —
+otherwise the reasoning tokens eat your `max_tokens` budget and the reply can
+come back empty:
+
+```python
+response = client.chat.completions.create(
+    model=MODEL,
+    messages=messages,
+    extra_body={"reasoning_effort": "none"},
+)
+```
+
+Free models stay resident for five minutes after the last request. Run
+`ollama stop qwen3:1.7b` to release the memory immediately.
+
 ## Running
+
+Run the agent:
+
+```bash
+python -m harness.agent
+```
+
+Use `-m` — `python harness/agent.py` puts `harness/` on `sys.path` instead of
+the repo root, and the `from harness.config import MODEL` import fails with
+`ModuleNotFoundError: No module named 'harness'`.
 
 Smoke test:
 

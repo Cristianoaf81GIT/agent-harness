@@ -40,6 +40,7 @@ class Provider:
     base_url: str
     api_key_env: str
     default_model: str
+    fallback_api_key: str | None = None
 
 
 PROVIDERS: dict[str, Provider] = {
@@ -54,6 +55,15 @@ PROVIDERS: dict[str, Provider] = {
         base_url="https://api.openai.com/v1",
         api_key_env="OPENAI_API_KEY",
         default_model="gpt-4o-mini",
+    ),
+    "ollama": Provider(
+        name="ollama",
+        base_url="http://127.0.0.1:11434/v1",
+        api_key_env="OLLAMA_API_KEY",
+        default_model="qwen3:1.7b",
+        # Ollama ignores the credential, but the OpenAI SDK insists on a
+        # non-empty one, so hand it a placeholder instead of demanding a key.
+        fallback_api_key="ollama",
     ),
 }
 
@@ -75,6 +85,8 @@ def get_api_key(provider: Provider | None = None) -> str:
     provider = provider or get_provider()
     api_key = os.environ.get(provider.api_key_env) or os.environ.get("OPENAI_API_KEY")
     if not api_key:
+        if provider.fallback_api_key:
+            return provider.fallback_api_key
         raise RuntimeError(
             f"No API key found. Set {provider.api_key_env} in .env "
             f"(or OPENAI_API_KEY) -- see .env.example."
@@ -93,7 +105,6 @@ def get_model(provider: Provider | None = None) -> str:
     """Return the model id to use, overridable with ``LLM_MODEL``."""
     provider = provider or get_provider()
     return os.environ.get("LLM_MODEL", provider.default_model)
-
 
 def get_client(provider: Provider | None = None) -> OpenAI:
     """Build an OpenAI client pointed at the selected provider."""
