@@ -13,8 +13,17 @@ Configuration, in precedence order:
        GROQ_API_KEY=gsk-...
        GROQ_BASE_URL=https://api.groq.com/openai/v1
 
+   Free.ai uses ``https://api.free.ai/v1`` and reads ``FREE_API_KEY``.
+   It never borrows an OpenAI key, which would be rejected by that
+   endpoint:
+
+       LLM_PROVIDER=free_ai
+       FREE_API_KEY=sk-free-...
+       FREE_AI_BASE_URL=https://api.free.ai/v1
+
 2. ``OPENAI_API_KEY`` / ``OPENAI_BASE_URL`` -- the raw SDK variables.
-   They are the fallback when the provider's own variables are absent,
+   They are the fallback when the provider's own variables are absent
+   (except for Free.ai, which opts out to avoid sending the wrong key),
    and they are what a bare ``OpenAI()`` picks up.
 
 Importing this module publishes the resolved key and endpoint as the
@@ -41,6 +50,8 @@ class Provider:
     api_key_env: str
     default_model: str
     fallback_api_key: str | None = None
+    # Whether a bare OPENAI_API_KEY may stand in for this provider's key.
+    openai_fallback: bool = True
 
 
 PROVIDERS: dict[str, Provider] = {
@@ -55,6 +66,15 @@ PROVIDERS: dict[str, Provider] = {
         base_url="https://api.openai.com/v1",
         api_key_env="OPENAI_API_KEY",
         default_model="gpt-4o-mini",
+    ),
+    "free_ai": Provider(
+        name="free_ai",
+        base_url="https://api.free.ai/v1",
+        api_key_env="FREE_API_KEY",
+        default_model="qwen7b",
+        # Don't fall back to OPENAI_API_KEY: Free.ai rejects it, so
+        # borrowing it would only produce a confusing 401.
+        openai_fallback=False,
     ),
     "ollama": Provider(
         name="ollama",
@@ -83,13 +103,17 @@ def get_provider() -> Provider:
 def get_api_key(provider: Provider | None = None) -> str:
     """Return the API key for the selected provider."""
     provider = provider or get_provider()
-    api_key = os.environ.get(provider.api_key_env) or os.environ.get("OPENAI_API_KEY")
+    api_key = os.environ.get(provider.api_key_env)
+    if not api_key and provider.openai_fallback:
+        api_key = os.environ.get("OPENAI_API_KEY")
     if not api_key:
         if provider.fallback_api_key:
             return provider.fallback_api_key
+        hint = provider.api_key_env
+        if provider.openai_fallback:
+            hint += " (or OPENAI_API_KEY)"
         raise RuntimeError(
-            f"No API key found. Set {provider.api_key_env} in .env "
-            f"(or OPENAI_API_KEY) -- see .env.example."
+            f"No API key found. Set {hint} in .env -- see .env.example."
         )
     return api_key
 

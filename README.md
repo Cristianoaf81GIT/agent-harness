@@ -32,13 +32,22 @@ GROQ_API_KEY=gsk-...         # console.groq.com/keys
 ```
 
 Leave `LLM_MODEL` unset and each provider falls back to its own default
-(`openai/gpt-oss-120b` for Groq, `qwen3:1.7b` for Ollama). Set it only to pin a
-specific model. That keeps switching providers to a single line — see
-[Switching providers](#switching-providers).
+(`openai/gpt-oss-120b` for Groq, `qwen7b` for Free.ai, `qwen3:1.7b` for Ollama).
+Set it only to pin a specific model. That keeps switching providers to a single
+line — see [Switching providers](#switching-providers).
 
 To use the official OpenAI API instead, set `LLM_PROVIDER=openai` and
 `OPENAI_API_KEY`. `openai/gpt-oss-20b` is a faster, cheaper alternative to the
 120B model if you hit rate limits.
+
+[Free.ai](https://free.ai/api/) is another free, OpenAI-compatible option with a
+daily token allowance. Set `LLM_PROVIDER=free_ai` and provide `FREE_API_KEY`
+(the key also lives in your shell profile):
+
+```bash
+LLM_PROVIDER=free_ai
+FREE_API_KEY=sk-free-...     # free.ai/account/?tab=api
+```
 
 `harness/llm.py` resolves the provider and builds the client.
 `harness/config.py` holds `MODEL` and picks up the other constants as each
