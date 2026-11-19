@@ -80,7 +80,7 @@ PROVIDERS: dict[str, Provider] = {
         name="ollama",
         base_url="http://127.0.0.1:11434/v1",
         api_key_env="OLLAMA_API_KEY",
-        default_model="qwen3:1.7b",
+        default_model="qwen2.5-coder:0.5b",
         # Ollama ignores the credential, but the OpenAI SDK insists on a
         # non-empty one, so hand it a placeholder instead of demanding a key.
         fallback_api_key="ollama",
@@ -112,9 +112,7 @@ def get_api_key(provider: Provider | None = None) -> str:
         hint = provider.api_key_env
         if provider.openai_fallback:
             hint += " (or OPENAI_API_KEY)"
-        raise RuntimeError(
-            f"No API key found. Set {hint} in .env -- see .env.example."
-        )
+        raise RuntimeError(f"No API key found. Set {hint} in .env -- see .env.example.")
     return api_key
 
 
@@ -129,6 +127,7 @@ def get_model(provider: Provider | None = None) -> str:
     """Return the model id to use, overridable with ``LLM_MODEL``."""
     provider = provider or get_provider()
     return os.environ.get("LLM_MODEL", provider.default_model)
+
 
 def get_client(provider: Provider | None = None) -> OpenAI:
     """Build an OpenAI client pointed at the selected provider."""
