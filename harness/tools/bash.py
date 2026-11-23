@@ -1,4 +1,4 @@
-"""Bash tool: the meta-tool that gives the agent access to the shell.
+"""Ferramenta bash: a meta-ferramenta que dá ao agente acesso ao shell.
 """
 
 import subprocess
@@ -6,25 +6,25 @@ import subprocess
 from harness.tools.filesystem import WORKSPACE
 from harness.tools.registry import tool
 
-# Per-command timeout. Longer than git's 10s because bash covers real
-# work (installs, network calls, running scripts) that legitimately
-# takes 30-60 seconds.
+# Timeout por comando. Mais longo que os 10s do git porque o bash cobre trabalho real
+# (instalações, chamadas de rede, execução de scripts) que legitimamente
+# leva 30-60 segundos.
 BASH_TIMEOUT = 60
 
 
 def _combine_output(stdout: str, stderr: str) -> str:
-    """Combine stdout and stderr into a single string for the model.
+    """Combina stdout e stderr em uma única string para o modelo.
 
-    stdout comes first (usually the primary output). stderr is appended
-    when non-empty with a marker so the model can tell them apart without
-    us structuring the return as a dict.
+    stdout vem primeiro (geralmente a saída primária). stderr é anexado
+    quando não vazio com um marcador para que o modelo possa distingui-los
+    sem que estruturemos o retorno como um dict.
     """
-    # Step 1: normalize whitespace on both streams.
+    # Passo 1: normaliza o espaço em branco em ambos os fluxos.
     stdout = stdout.strip()
     stderr = stderr.strip()
 
-    # Step 2: return only what's non-empty; add a marker between them
-    # so the model can distinguish output stream from error stream.
+    # Passo 2: retorna apenas o que não está vazio; adiciona um marcador entre eles
+    # para que o modelo possa distinguir a saída padrão do fluxo de erro.
     if stdout and stderr:
         return f"{stdout}\n--- stderr ---\n{stderr}"
     return stdout or stderr
@@ -32,23 +32,23 @@ def _combine_output(stdout: str, stderr: str) -> str:
 
 @tool
 def bash(command: str) -> str:
-    """Execute a bash command in the workspace and return its combined output.
+    """Executa um comando bash no workspace e retorna sua saída combinada.
 
-    The command runs with the workspace as the working directory. Full shell
-    interpretation is applied — pipes, redirects, variable expansion, and
-    command chaining all work as they would at a real terminal.
+    O comando executa com o workspace como diretório de trabalho. A interpretação
+    completa do shell é aplicada — pipes, redirecionamentos, expansão de variáveis
+    e encadeamento de comandos funcionam como em um terminal real.
 
-    Use bash for anything the filesystem or git tools don't cover: running
-    scripts, invoking system utilities (grep, find, curl, wc, sort),
-    installing packages (pip install ...), or executing code the agent has
-    written to a file (python script.py, node script.js).
+    Use bash para qualquer coisa que as ferramentas de sistema de arquivos ou git não cubram:
+    executar scripts, invocar utilitários do sistema (grep, find, curl, wc, sort),
+    instalar pacotes (pip install ...), ou executar código que o agente escreveu
+    em um arquivo (python script.py, node script.js).
 
-    Returns stdout followed by stderr (when non-empty). Exit codes other
-    than 0 are surfaced with a [bash exit N] prefix so the model can
-    recognize failures and recover.
+    Retorna stdout seguido de stderr (quando não vazio). Códigos de saída diferentes
+    de 0 são expostos com um prefixo [bash exit N] para que o modelo possa
+    reconhecer falhas e se recuperar.
     """
     try:
-        # Step 1: run the command with the workspace as the working directory.
+        # Passo 1: executa o comando com o workspace como diretório de trabalho.
         result = subprocess.run(
             command,
             shell=True,
@@ -56,22 +56,22 @@ def bash(command: str) -> str:
             capture_output=True,
             text=True,
             timeout=BASH_TIMEOUT,
-            check=False,  # non-zero exits are surfaced as text, not raised
+            check=False,  # saídas não-zero são expostas como texto, não levantadas
         )
     except subprocess.TimeoutExpired:
-        # Step 2a: on timeout, tell the model explicitly what happened and
-        # what its next move should be.
+        # Passo 2a: em timeout, diz ao modelo explicitamente o que aconteceu e
+        # qual deve ser seu próximo movimento.
         return (
             f"[bash timeout after {BASH_TIMEOUT}s] Command was killed. "
             f"If this was expected to take longer, consider running it "
             f"in pieces or breaking the work up."
         )
 
-    # Step 2b: assemble the output the model will see.
+    # Passo 2b: monta a saída que o modelo verá.
     output = _combine_output(result.stdout, result.stderr) or "(no output)"
 
-    # Step 3: prepend a failure marker on non-zero exit, so the model
-    # can see success/failure at a glance without parsing exit codes.
+    # Passo 3: antecede um marcador de falha em saída não-zero, para que o modelo
+    # possa ver sucesso/falha de relance sem analisar códigos de saída.
     if result.returncode != 0:
         return f"[bash exit {result.returncode}] {output}"
 

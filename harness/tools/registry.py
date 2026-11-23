@@ -1,4 +1,4 @@
-"""Tool registry: stores tools, generates schemas, dispatches calls."""
+"""Registro de ferramentas: armazena ferramentas, gera schemas, despacha chamadas."""
 
 import inspect
 from collections.abc import Callable
@@ -12,7 +12,7 @@ from pydantic import TypeAdapter
 
 @dataclass
 class Tool:
-    """A registered tool — wraps a Python function with its metadata."""
+    """Uma ferramenta registrada — envolve uma função Python com seus metadados."""
 
     name: str
     description: str
@@ -21,19 +21,19 @@ class Tool:
 
 
 class ToolRegistry:
-    """Holds tools, exposes their schemas, dispatches incoming calls."""
+    """Mantém ferramentas, expõe seus schemas, despacha chamadas recebidas."""
 
     def __init__(self) -> None:
-        # Tools indexed by name for O(1) dispatch lookup.
+        # Ferramentas indexadas por nome para busca de despacho em O(1).
         self._tools: dict[str, Tool] = {}
 
     def register(self, tool: Tool) -> None:
-        # Last-write-wins if the same name is registered twice.
+        # Última escrita vence se o mesmo nome for registrado duas vezes.
         self._tools[tool.name] = tool
 
     def get_schemas(self) -> list[ChatCompletionFunctionToolParam]:
-        """Return the list of tool schemas in the OpenAI tools= format."""
-        # Wrap each tool's schema in OpenAI's required {"type": "function"} envelope.
+        """Retorna a lista de schemas de ferramentas no formato tools= da OpenAI."""
+        # Envolve o schema de cada ferramenta no envelope {"type": "function"} exigido pela OpenAI.
         return [
             ChatCompletionFunctionToolParam(
                 type="function",
@@ -47,14 +47,14 @@ class ToolRegistry:
         ]
 
     def dispatch(self, name: str, arguments: dict[str, Any]) -> str:
-        """Call the named tool with the given arguments. Returns its string output."""
-        # Reject unknown tool names — return an error the model can read and recover from.
+        """Chama a ferramenta nomeada com os argumentos dados. Retorna sua saída em string."""
+        # Rejeita nomes de ferramenta desconhecidos — retorna um erro que o modelo pode ler e do qual se recuperar.
         if name not in self._tools:
             return f"error: unknown tool '{name}'"
 
-        # Run the tool, catching any exception so a buggy call doesn't crash the loop.
-        # The model sees the error string and decides what to do next.
-        # Catching broadly is intentional here: any tool failure becomes feedback.
+        # Executa a ferramenta, capturando qualquer exceção para que uma chamada com bug não quebre o loop.
+        # O modelo vê a string de erro e decide o que fazer em seguida.
+        # Capturar de forma ampla é intencional aqui: qualquer falha de ferramenta vira feedback.
         try:
             result = self._tools[name].function(**arguments)
             return str(result)
@@ -62,28 +62,28 @@ class ToolRegistry:
             return f"error: {type(e).__name__}: {e}"
 
 
-# The single global registry the rest of the harness imports.
+# O único registro global que o resto do harness importa.
 registry = ToolRegistry()
 
 
 def tool(func: Callable) -> Callable:
     """
-    Decorator: register a function as a tool.
+    Decorador: registra uma função como ferramenta.
 
-    Reads the function's name, docstring, and type-hinted parameters
-    to build the OpenAI tool schema. Adds it to the global registry.
+    Lê o nome, a docstring e os parâmetros tipados da função
+    para construir o schema de ferramenta da OpenAI. Adiciona ao registro global.
     """
-    # Step 1: extract metadata from the function itself.
+    # Passo 1: extrai metadados da própria função.
     name = func.__name__
     description = inspect.getdoc(func) or ""
 
-    # Step 2: build a JSON schema for the function's parameters via pydantic.
-    # TypeAdapter introspects the signature and produces an OpenAI-compatible schema.
-    # `cast(Any, ...)` because pydantic accepts callables at runtime, but its
-    # signature is typed as `type[T]`, which pyright rejects for functions.
+    # Passo 2: constrói um schema JSON para os parâmetros da função via pydantic.
+    # TypeAdapter introspecta a assinatura e produz um schema compatível com OpenAI.
+    # `cast(Any, ...)` porque o pydantic aceita callables em tempo de execução, mas sua
+    # assinatura é tipada como `type[T]`, que o pyright rejeita para funções.
     schema = TypeAdapter(cast(Any, func)).json_schema()
 
-    # Step 3: register the tool in the global registry.
+    # Passo 3: registra a ferramenta no registro global.
     registry.register(
         Tool(
             name=name,
@@ -93,5 +93,5 @@ def tool(func: Callable) -> Callable:
         )
     )
 
-    # Step 4: return the function unchanged so it can still be called directly.
+    # Passo 4: retorna a função inalterada para que ainda possa ser chamada diretamente.
     return func

@@ -1,35 +1,35 @@
-"""LLM provider plumbing for the harness.
+"""Infraestrutura de provedores de LLM para o harness.
 
-Every provider used here exposes an OpenAI-compatible endpoint, so the
-whole harness talks to all of them through the same `openai` SDK. The
-default is Groq's free tier -- no credit card, no credits to burn.
+Todos os provedores usados aqui expõem um endpoint compatível com OpenAI, de forma
+que todo o harness se comunica com todos eles através do mesmo SDK `openai`. O
+padrão é o nível gratuito do Groq -- sem cartão de crédito, sem créditos a queimar.
 
-Configuration, in precedence order:
+Configuração, em ordem de precedência:
 
-1. The provider preset, selected with ``LLM_PROVIDER`` (default: groq).
-   It resolves the API key and the endpoint from its own variables:
+1. O preset do provedor, selecionado com ``LLM_PROVIDER`` (padrão: groq).
+   Ele resolve a chave de API e o endpoint a partir de suas próprias variáveis:
 
        LLM_PROVIDER=groq
        GROQ_API_KEY=gsk-...
        GROQ_BASE_URL=https://api.groq.com/openai/v1
 
-   Free.ai uses ``https://api.free.ai/v1`` and reads ``FREE_API_KEY``.
-   It never borrows an OpenAI key, which would be rejected by that
+   O Free.ai usa ``https://api.free.ai/v1`` e lê ``FREE_API_KEY``.
+   Ele nunca empresta uma chave da OpenAI, que seria rejeitada por aquele
    endpoint:
 
        LLM_PROVIDER=free_ai
        FREE_API_KEY=sk-free-...
        FREE_AI_BASE_URL=https://api.free.ai/v1
 
-2. ``OPENAI_API_KEY`` / ``OPENAI_BASE_URL`` -- the raw SDK variables.
-   They are the fallback when the provider's own variables are absent
-   (except for Free.ai, which opts out to avoid sending the wrong key),
-   and they are what a bare ``OpenAI()`` picks up.
+2. ``OPENAI_API_KEY`` / ``OPENAI_BASE_URL`` -- as variáveis brutas do SDK.
+   São o fallback quando as variáveis próprias do provedor estão ausentes
+   (exceto para o Free.ai, que opta por não usá-las para evitar enviar a chave errada),
+   e são o que um ``OpenAI()`` puro captura.
 
-Importing this module publishes the resolved key and endpoint as the
-SDK's own environment variables, so code that builds its own client --
-like ``OpenAI()`` in the course's ``harness/agent.py`` -- reaches the
-same provider without extra wiring.
+Importar este módulo publica a chave e o endpoint resolvidos como as
+próprias variáveis de ambiente do SDK, de forma que código que constrói seu
+próprio cliente -- como ``OpenAI()`` no ``harness/agent.py`` do curso -- chega
+ao mesmo provedor sem fiação extra.
 """
 
 import os
@@ -43,14 +43,14 @@ load_dotenv()
 
 @dataclass(frozen=True)
 class Provider:
-    """An OpenAI-compatible endpoint and the credential that unlocks it."""
+    """Um endpoint compatível com OpenAI e a credencial que o desbloqueia."""
 
     name: str
     base_url: str
     api_key_env: str
     default_model: str
     fallback_api_key: str | None = None
-    # Whether a bare OPENAI_API_KEY may stand in for this provider's key.
+    # Indica se uma OPENAI_API_KEY pura pode substituir a chave deste provedor.
     openai_fallback: bool = True
 
 
@@ -72,8 +72,8 @@ PROVIDERS: dict[str, Provider] = {
         base_url="https://api.free.ai/v1",
         api_key_env="FREE_API_KEY",
         default_model="qwen7b",
-        # Don't fall back to OPENAI_API_KEY: Free.ai rejects it, so
-        # borrowing it would only produce a confusing 401.
+        # Não cai para OPENAI_API_KEY: o Free.ai a rejeita, então
+        # emprestá-la só produziria um 401 confuso.
         openai_fallback=False,
     ),
     "ollama": Provider(
@@ -81,8 +81,8 @@ PROVIDERS: dict[str, Provider] = {
         base_url="http://127.0.0.1:11434/v1",
         api_key_env="OLLAMA_API_KEY",
         default_model="qwen2.5-coder:0.5b",
-        # Ollama ignores the credential, but the OpenAI SDK insists on a
-        # non-empty one, so hand it a placeholder instead of demanding a key.
+        # O Ollama ignora a credencial, mas o SDK da OpenAI insiste em uma
+        # não vazia, então entregue um placeholder em vez de exigir uma chave.
         fallback_api_key="ollama",
     ),
 }
@@ -91,7 +91,7 @@ DEFAULT_PROVIDER = "groq"
 
 
 def get_provider() -> Provider:
-    """Return the selected provider."""
+    """Retorna o provedor selecionado."""
     name = os.environ.get("LLM_PROVIDER", DEFAULT_PROVIDER)
     if name not in PROVIDERS:
         raise RuntimeError(
@@ -101,7 +101,7 @@ def get_provider() -> Provider:
 
 
 def get_api_key(provider: Provider | None = None) -> str:
-    """Return the API key for the selected provider."""
+    """Retorna a chave de API do provedor selecionado."""
     provider = provider or get_provider()
     api_key = os.environ.get(provider.api_key_env)
     if not api_key and provider.openai_fallback:
@@ -117,29 +117,29 @@ def get_api_key(provider: Provider | None = None) -> str:
 
 
 def get_base_url(provider: Provider | None = None) -> str:
-    """Return the endpoint for the selected provider."""
+    """Retorna o endpoint do provedor selecionado."""
     provider = provider or get_provider()
     override = os.environ.get(f"{provider.name.upper()}_BASE_URL")
     return override or provider.base_url
 
 
 def get_model(provider: Provider | None = None) -> str:
-    """Return the model id to use, overridable with ``LLM_MODEL``."""
+    """Retorna o id do modelo a usar, sobrescrevível com ``LLM_MODEL``."""
     provider = provider or get_provider()
     return os.environ.get("LLM_MODEL", provider.default_model)
 
 
 def get_client(provider: Provider | None = None) -> OpenAI:
-    """Build an OpenAI client pointed at the selected provider."""
+    """Constrói um cliente OpenAI apontado para o provedor selecionado."""
     provider = provider or get_provider()
     return OpenAI(api_key=get_api_key(provider), base_url=get_base_url(provider))
 
 
 def export_environ(provider: Provider | None = None) -> None:
-    """Publish the resolved key and endpoint as the SDK's own env variables.
+    """Publica a chave e o endpoint resolvidos como as próprias variáveis de ambiente do SDK.
 
-    Lets code that instantiates the client itself -- ``OpenAI()`` in the
-    course's ``harness/agent.py`` -- reach the same provider.
+    Permite que código que instancia o cliente por conta própria -- ``OpenAI()`` no
+    ``harness/agent.py`` do curso -- chegue ao mesmo provedor.
     """
     provider = provider or get_provider()
     os.environ["OPENAI_API_KEY"] = get_api_key(provider)
@@ -149,6 +149,6 @@ def export_environ(provider: Provider | None = None) -> None:
 try:
     export_environ()
 except RuntimeError:
-    # No key configured yet. Importing must not fail -- get_client()
-    # raises the actionable error when a client is actually needed.
+    # Nenhuma chave configurada ainda. Importar não deve falhar -- get_client()
+    # levanta o erro acionável quando um cliente for de fato necessário.
     pass

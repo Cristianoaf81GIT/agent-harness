@@ -1,8 +1,8 @@
-"""Memory subpackage. Re-exports the public memory API so the rest of the
-harness can import without knowing the internal module layout.
+"""Subpacote de memória. Reexporta a API pública de memória para que o resto do
+harness possa importar sem conhecer o layout interno do módulo.
 
-Future memory modules (retrieval, search, etc.) get added to this file
-as re-exports too.
+Módulos futuros de memória (recuperação, busca, etc.) são adicionados a este
+arquivo como reexportações também.
 """
 
 from harness.memory.agents_md import load_agents_md  # noqa: F401

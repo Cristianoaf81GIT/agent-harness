@@ -1,20 +1,20 @@
-"""Cross-session memory: the AGENTS.md pattern.
+"""Memória entre sessões: o padrão AGENTS.md.
 
-The harness reads AGENTS.md from the workspace at session start and
-injects its contents as a second system message. The agent uses its
-existing `write` tool to update the file as it learns.
+O harness lê o AGENTS.md do workspace no início da sessão e
+injeta seu conteúdo como uma segunda mensagem de sistema. O agente usa sua
+ferramenta `write` existente para atualizar o arquivo à medida que aprende.
 """
 
 from harness.tools.filesystem import WORKSPACE
 
-# The single memory file for the workspace.
+# O único arquivo de memória do workspace.
 AGENTS_MD_PATH = WORKSPACE / "AGENTS.md"
 
 
-# The template written when AGENTS.md doesn't yet exist. The section
-# headings and inline hints serve as guidance for the model — both
-# when reading (it knows what each section is for) and when writing
-# (it knows what kind of content belongs where).
+# O template escrito quando AGENTS.md ainda não existe. Os títulos das seções
+# e as dicas inline servem de orientação para o modelo — tanto na leitura (ele
+# sabe para que serve cada seção) quanto na escrita (ele sabe que tipo de
+# conteúdo pertence aonde).
 AGENTS_MD_TEMPLATE = """\
 # Project Memory
 
@@ -41,17 +41,17 @@ sessions — quirks, non-obvious dependencies, common mistakes.)
 
 
 def load_agents_md() -> str:
-    """Read AGENTS.md from the workspace, creating it from a template if missing.
+    """Lê o AGENTS.md do workspace, criando-o a partir de um template se estiver ausente.
 
-    Returns the file's full contents as a string, ready to be used as
-    the content of a system message.
+    Retorna o conteúdo completo do arquivo como uma string, pronto para ser usado como
+    o conteúdo de uma mensagem de sistema.
     """
-    # Step 1: ensure the file exists. If not, write the template — this is
-    # the hard constraint that guarantees the agent never sees a missing-memory
-    # state. Parallel to git's auto-init in 3.3.
+    # Passo 1: garante que o arquivo exista. Se não existir, escreve o template — esta é
+    # a restrição rígida que garante que o agente nunca veja um estado de memória ausente.
+    # Paralelo ao auto-init do git em 3.3.
     if not AGENTS_MD_PATH.exists():
         AGENTS_MD_PATH.write_text(AGENTS_MD_TEMPLATE)
 
-    # Step 2: read and return the contents. The harness will wrap this in
-    # a system message before sending it to the model.
+    # Passo 2: lê e retorna o conteúdo. O harness o envolverá em uma
+    # mensagem de sistema antes de enviar ao modelo.
     return AGENTS_MD_PATH.read_text()

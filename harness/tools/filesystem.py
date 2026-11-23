@@ -1,32 +1,32 @@
-"""Filesystem tools: read, write, list, delete — all bounded to the workspace."""
+"""Ferramentas de sistema de arquivos: read, write, list, delete — todas limitadas ao workspace."""
 
 from pathlib import Path
 
 from harness.tools.registry import tool
 
-# The workspace directory. All filesystem tools operate inside this.
-# We resolve it once at import to a canonical absolute path.
+# O diretório do workspace. Todas as ferramentas de sistema de arquivos operam dentro dele.
+# Resolvemos uma vez na importação para um caminho absoluto canônico.
 WORKSPACE = Path("./workspace").resolve()
 
-# Create the workspace directory if it doesn't exist. Idempotent.
+# Cria o diretório do workspace se não existir. Idempotente.
 WORKSPACE.mkdir(exist_ok=True)
 
 
 def _resolve_path(path: str) -> Path:
     """
-    Resolve `path` against the workspace and confirm it stays inside.
+    Resolve `path` em relação ao workspace e confirma que permanece dentro dele.
 
-    Raises ValueError if the resolved path escapes WORKSPACE — this is the
-    hard constraint that prevents the agent from reading or modifying
-    anything outside its sandbox.
+    Levanta ValueError se o caminho resolvido escapar do WORKSPACE — esta é a
+    restrição rígida que impede o agente de ler ou modificar qualquer coisa
+    fora de seu sandbox.
     """
-    # Step 1: join the user-supplied path against the workspace, then canonicalize.
-    # Canonicalization expands `..` segments — without it, `../../../etc/passwd`
-    # would slip past the check below.
+    # Passo 1: junta o caminho fornecido pelo usuário ao workspace e então canonicaliza.
+    # A canonicalização expande segmentos `..` — sem ela, `../../../etc/passwd`
+    # passaria pela verificação abaixo.
     target = (WORKSPACE / path).resolve()
 
-    # Step 2: confirm the canonical path is still inside WORKSPACE.
-    # If `..` walked the path out of the workspace, this catches it.
+    # Passo 2: confirma que o caminho canônico ainda está dentro do WORKSPACE.
+    # Se `..` tirou o caminho do workspace, isso captura.
     if not target.is_relative_to(WORKSPACE):
         raise ValueError(f"path escapes workspace: {path}")
 
@@ -35,56 +35,56 @@ def _resolve_path(path: str) -> Path:
 
 @tool
 def read(path: str) -> str:
-    """Read the contents of a file from the workspace, by path."""
-    # Resolve safely, then read the file's text content in one call.
+    """Lê o conteúdo de um arquivo do workspace, pelo caminho."""
+    # Resolve com segurança, então lê o conteúdo de texto do arquivo em uma única chamada.
     return _resolve_path(path).read_text()
 
 
 @tool
 def write(path: str, content: str) -> str:
-    """Write content to a file in the workspace, creating it if needed.
-    Overwrites the file if it already exists. Returns confirmation with byte count."""
-    # Step 1: resolve the target path safely.
+    """Escreve conteúdo em um arquivo do workspace, criando-o se necessário.
+    Sobrescreve o arquivo se ele já existir. Retorna confirmação com contagem de bytes."""
+    # Passo 1: resolve o caminho de destino com segurança.
     target = _resolve_path(path)
 
-    # Step 2: ensure parent directories exist so nested paths like
-    # `notes/research/findings.md` work without a prior mkdir call.
+    # Passo 2: garante que os diretórios pais existam para que caminhos aninhados como
+    # `notes/research/findings.md` funcionem sem uma chamada prévia de mkdir.
     target.parent.mkdir(parents=True, exist_ok=True)
 
-    # Step 3: write the content (overwrites if the file exists).
+    # Passo 3: escreve o conteúdo (sobrescreve se o arquivo existir).
     target.write_text(content)
 
-    # Step 4: return a structured confirmation the model can verify against.
+    # Passo 4: retorna uma confirmação estruturada que o modelo pode verificar.
     return f"wrote {len(content)} bytes to {path}"
 
 
 @tool
 def list(path: str = ".") -> str:
-    """List the files and directories at the given path inside the workspace.
-    Defaults to the workspace root. Returns one entry per line."""
-    # Step 1: resolve the path safely. Defaults to workspace root.
+    """Lista os arquivos e diretórios no caminho dado dentro do workspace.
+    Por padrão, a raiz do workspace. Retorna uma entrada por linha."""
+    # Passo 1: resolve o caminho com segurança. Por padrão, a raiz do workspace.
     target = _resolve_path(path)
 
-    # Step 2: refuse if the target isn't a directory — return an error string.
+    # Passo 2: recusa se o destino não for um diretório — retorna uma string de erro.
     if not target.is_dir():
         return f"error: not a directory: {path}"
 
-    # Step 3: sort entries for deterministic output; append `/` to directories
-    # so the model can distinguish them from files at a glance.
+    # Passo 3: ordena as entradas para saída determinística; anexa `/` a diretórios
+    # para que o modelo possa distingui-los de arquivos de relance.
     entries = sorted(target.iterdir())
     return "\n".join(e.name + ("/" if e.is_dir() else "") for e in entries)
 
 
 @tool
 def mkdir(path: str) -> str:
-    """Create a directory in the workspace, including any parent directories.
-    No error if the directory already exists."""
-    # Step 1: resolve the target path safely.
+    """Cria um diretório no workspace, incluindo quaisquer diretórios pais.
+    Sem erro se o diretório já existir."""
+    # Passo 1: resolve o caminho de destino com segurança.
     target = _resolve_path(path)
 
-    # Step 2: create the directory tree. `parents=True` builds the full chain
-    # so the agent can create nested paths in one call. `exist_ok=True` makes
-    # re-creating an existing directory a no-op rather than an error.
+    # Passo 2: cria a árvore de diretórios. `parents=True` constrói a cadeia completa
+    # para que o agente possa criar caminhos aninhados em uma única chamada. `exist_ok=True` torna
+    # recriar um diretório existente uma operação nula em vez de um erro.
     target.mkdir(parents=True, exist_ok=True)
 
     return f"created directory {path}"
@@ -92,15 +92,15 @@ def mkdir(path: str) -> str:
 
 @tool
 def delete(path: str) -> str:
-    """Delete a file from the workspace. Will not delete directories."""
-    # Step 1: resolve the path safely.
+    """Exclui um arquivo do workspace. Não exclui diretórios."""
+    # Passo 1: resolve o caminho com segurança.
     target = _resolve_path(path)
 
-    # Step 2: refuse directories — recursive delete is too high blast-radius
-    # for Chapter 3 (workspace is on the host). The constraint loosens in Chapter 5.
+    # Passo 2: recusa diretórios — exclusão recursiva tem raio de impacto muito alto
+    # para o Capítulo 3 (o workspace está no host). A restrição afrouxa no Capítulo 5.
     if target.is_dir():
         return f"error: refusing to delete directory: {path}"
 
-    # Step 3: delete the file and confirm.
+    # Passo 3: exclui o arquivo e confirma.
     target.unlink()
     return f"deleted {path}"

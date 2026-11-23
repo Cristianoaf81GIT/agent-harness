@@ -1,14 +1,14 @@
-"""Runtime configuration for the harness.
+"""Configuração de tempo de execução para o harness.
 
-Each chapter of the course adds its constants here as you implement it
-(step budget, tool timeouts, context thresholds, ...). MODEL is the one
-constant every chapter depends on, so it reads the provider's model id
-from the environment instead of hardcoding it.
+Cada capítulo do curso adiciona suas constantes aqui à medida que você o implementa
+(orçamento de passos, timeouts de ferramentas, limites de contexto, ...). MODEL é a
+constante da qual todo capítulo depende, então ela lê o id do modelo do provedor
+a partir do ambiente em vez de codificá-lo.
 
-Note: the reference implementation in ``harness-course-build`` ships a
-fuller version of this file. When you copy it over, keep MODEL pointed
-at your provider's model id -- ``openai/gpt-oss-120b`` for Groq -- or
-leave it reading ``get_model()`` so ``LLM_MODEL`` in .env keeps working.
+Observação: a implementação de referência em ``harness-course-build`` envia uma
+versão mais completa deste arquivo. Ao copiá-lo, mantenha MODEL apontando para
+o id do modelo do seu provedor -- ``openai/gpt-oss-120b`` para o Groq -- ou
+deixe-o lendo ``get_model()`` para que ``LLM_MODEL`` no .env continue funcionando.
 """
 
 from harness.llm import get_model
