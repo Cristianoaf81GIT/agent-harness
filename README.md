@@ -87,7 +87,7 @@ and default model.
 | `groq` (default) | `GROQ_API_KEY` | `openai/gpt-oss-120b` | `https://api.groq.com/openai/v1` |
 | `openai` | `OPENAI_API_KEY` | `gpt-4o-mini` | `https://api.openai.com/v1` |
 | `free_ai` | `FREE_API_KEY` | `qwen7b` | `https://api.free.ai/v1` |
-| `ollama` | `OLLAMA_API_KEY` (optional) | `qwen2.5-coder:0.5b` | `http://127.0.0.1:11434/v1` |
+| `ollama` | `OLLAMA_API_KEY` (optional) | `granite4:3b` | `http://127.0.0.1:11434/v1` |
 
 Groq has a free tier with no credit card. Get a key at
 [console.groq.com/keys](https://console.groq.com/keys). Free.ai also has a
@@ -143,8 +143,9 @@ Changing providers is normally a one-line change:
 
 Leave `LLM_MODEL` commented out so each provider uses its own default. If you
 pin `LLM_MODEL`, remember that it applies to every provider; switching from
-Groq to Ollama without unsetting it will ask Ollama for a model it does not
-have.
+Groq to Ollama without unsetting it will ask Ollama for a model it does not have.
+The current `.env` pins `LLM_MODEL=openai/gpt-oss-120b`, so remove that line
+before switching to a local provider.
 
 You can also override the provider for a single run:
 
@@ -158,13 +159,13 @@ Ollama serves an OpenAI-compatible endpoint, so no code changes are needed:
 
 ```bash
 ollama serve
-ollama pull qwen2.5-coder:0.5b
+ollama pull granite4:3b
 ```
 
-Then set `LLM_PROVIDER=ollama` in `.env` or on the command line. The default
-local model is `qwen2.5-coder:0.5b`; small models vary in how reliably they
-call tools, so expect more malformed or ignored tool calls than with a hosted
-model.
+Then set `LLM_PROVIDER=ollama` in `.env` or on the command line. The preset's
+local model is `granite4:3b`. Tool-calling support varies between local models
+(`gemma2:2b`, for example, did not work reliably with this harness), so pick a
+model that handles tools if your tasks depend on them.
 
 Larger local models also work, for example `qwen3:1.7b`. `qwen3` is a
 *thinking* model: its reasoning tokens can consume the output budget unless
@@ -178,7 +179,7 @@ EXTRA_BODY = {"reasoning_effort": "none"}
 and pass it to both `chat.completions.create()` calls in the loop.
 
 Ollama keeps models resident for five minutes after the last request. Run
-`ollama stop qwen2.5-coder:0.5b` to release the memory immediately.
+`ollama stop granite4:3b` to release the memory immediately.
 
 ## Running
 
@@ -396,7 +397,7 @@ Start the server with `ollama serve`, then pull the model named by
 
 **Ollama asks for a model that does not exist**
 `LLM_MODEL` is probably pinned to a Groq or OpenAI model. Unset it so Ollama
-uses `qwen2.5-coder:0.5b`.
+uses `granite4:3b`.
 
 **Git commits fail with an unknown author**
 The git tools configure a local identity when they initialize

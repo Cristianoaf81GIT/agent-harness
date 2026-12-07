@@ -13,6 +13,11 @@ Configuração, em ordem de precedência:
        GROQ_API_KEY=gsk-...
        GROQ_BASE_URL=https://api.groq.com/openai/v1
 
+   Para rodar localmente, sem chave de API, troque o preset:
+
+       LLM_PROVIDER=ollama
+       OLLAMA_BASE_URL=http://127.0.0.1:11434/v1
+
    O Free.ai usa ``https://api.free.ai/v1`` e lê ``FREE_API_KEY``.
    Ele nunca empresta uma chave da OpenAI, que seria rejeitada por aquele
    endpoint:
