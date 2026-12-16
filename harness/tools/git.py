@@ -7,12 +7,9 @@ git no momento da importação, para que o agente nunca precise lembrar de fazer
 
 import subprocess
 
+from harness.config import GIT_TIMEOUT
 from harness.tools.filesystem import WORKSPACE
 from harness.tools.registry import tool
-
-# Timeout para cada invocação do git, em segundos. Operações git devem ser
-# rápidas em um repositório local; se uma travar, encerre-a em vez de congelar o agente.
-GIT_TIMEOUT = 10
 
 
 def _run_git(*args: str) -> str:
@@ -117,3 +114,4 @@ def git_branch(name: str = "") -> str:
     # Passo 2: nome dado = cria uma nova branch no HEAD atual.
     # O agente deve chamar git_checkout(name) separadamente para de fato trocar.
     return _run_git("branch", name)
+

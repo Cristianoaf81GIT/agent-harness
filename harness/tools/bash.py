@@ -2,43 +2,9 @@
 
 import subprocess
 
+from harness.config import ALLOW_LIST, BASH_TIMEOUT, DENY_LIST
 from harness.tools.filesystem import WORKSPACE
 from harness.tools.registry import tool
-
-# Tempo limite por comando. Maior que os 10s do git porque o bash cobre trabalho
-# real (instalações, chamadas de rede, execução de scripts) que legitimamente
-# leva de 30 a 60 segundos.
-BASH_TIMEOUT = 60
-
-# Lista de permissões de comandos permitidos (comparada com o primeiro token de
-# cada segmento encadeado). Vazia = permissiva: qualquer comando que não esteja
-# na lista de negação é permitido. Preencha isto para restringir o agente a um
-# conjunto conhecido de ferramentas.
-ALLOW_LIST: set[str] = {
-    "pip",
-    "python",
-    "python3",
-    "ls",
-    "cat",
-    "wc",
-    "grep",
-    "find",
-    "head",
-    "tail",
-    "which",
-    "echo",
-    "pwd",
-    "git",
-}
-
-# Lista de negação de comandos proibidos (comparada com o primeiro token de
-# cada segmento encadeado). Vazia = sem negações. Preencha isto para bloquear
-# comandos perigosos específicos mesmo em uma configuração permissiva.
-#
-# Precedência: DENY_LIST vence em caso de conflito. Se um comando estiver nas duas
-# listas, ele é rejeitado. Esse comportamento de "falhar fechado" corresponde aos
-# padrões de política de segurança de produção (AWS IAM, firewalls, SELinux etc.).
-DENY_LIST: set[str] = {"rm", "sudo", "dd", "mkfs", "mv"}
 
 # Caracteres que separam comandos encadeados no bash. Verificamos o primeiro
 # token de cada segmento, então `pip install foo && rm -rf /` faz com que tanto
