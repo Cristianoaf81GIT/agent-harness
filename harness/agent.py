@@ -8,7 +8,9 @@ from openai.types.chat import ChatCompletionMessageParam
 from harness.config import MODEL, STEP_BUDGET
 from harness.llm import get_client
 from harness.memory import load_agents_md
+from harness.sandbox import Sandbox
 from harness.tools import registry
+from harness.tools.bash import set_sandbox
 
 client: OpenAI
 
@@ -32,81 +34,97 @@ def run() -> None:
     A cada turno, anexamos a ela e enviamos tudo ao modelo.
     """
 
-    setupClient()
-    # a cada iteração a mensagem do system prompt permanecera a mesma permitindo ao modelo continuar considerando
-    # as especificações de uso pre definidas
+    # Passo 1: inicia o sandbox e o conecta à ferramenta bash.
+    # Isso cria o contêiner Docker, monta o workspace via bind mount e
+    # limpa quaisquer contêineres órfãos de sessões anteriores que falharam.
+    sandbox: Sandbox = Sandbox()
+    sandbox.start()
+    set_sandbox(sandbox)
 
-    agents_md: str = load_agents_md()
+    try:
+        setupClient()
+        # A cada iteração, a mensagem do prompt do sistema permanece a mesma,
+        # permitindo que o modelo continue considerando as especificações de uso predefinidas.
 
-    messages: list[ChatCompletionMessageParam] = [
-        {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "system", "content": agents_md},
-    ]
+        agents_md: str = load_agents_md()
 
-    EXTRA_BODY: dict[str, Any] = {}
+        messages: list[ChatCompletionMessageParam] = [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "system", "content": agents_md},
+        ]
 
-    print("Agent ready. Type 'quit' or 'exit' to leave.")
+        EXTRA_BODY: dict[str, Any] = {}
 
-    while True:
-        # obtém a entrada do usuário
-        user_input = input("you > ").strip()
+        print("Agent ready. Type 'quit' or 'exit' to leave.")
 
-        # permite ao usuário sair de forma limpa
-        if user_input in {"quit", "exit"}:
-            print("\\ngoodbye.")
-            break
+        while True:
+            # Obtém a entrada do usuário.
+            user_input = input("you > ").strip()
 
-        # Ignora linhas vazias
-        if not user_input:
-            continue
+            # Permite ao usuário sair de forma limpa.
+            if user_input in {"quit", "exit"}:
+                print("\\ngoodbye.")
+                break
 
-        # Adiciona a mensagem do usuário ao histórico
-        messages.append({"role": "user", "content": user_input})
+            # Ignora linhas vazias.
+            if not user_input:
+                continue
 
-        # 4. chama o modelo com as ferramentas disponíveis
-        response = client.chat.completions.create(
-            model=MODEL,
-            messages=messages,
-            extra_body=EXTRA_BODY,
-            tools=registry.get_schemas(),  # pyright: ignore
-        )
+            # Adiciona a mensagem do usuário ao histórico.
+            messages.append({"role": "user", "content": user_input})
 
-        message = response.choices[0].message
-        # Se o modelo solicitou uma chamada de ferramenta, trata antes de produzir
-        # a resposta voltada ao usuário. Despacho mínimo viável: apenas uma rodada.
-        if message.tool_calls:
-            # Passo 1: registra a mensagem de chamada de ferramenta do modelo no histórico para que as
-            # mensagens de resultado da ferramenta subsequentes tenham algo a referenciar.
-            messages.append(message)  # pyright: ignore
-
-            # Passo 2: executa cada ferramenta solicitada e anexa seu resultado ao histórico,
-            # usando o tool_call_id correspondente para que o modelo possa emparelhá-los.
-            for call in message.tool_calls:
-                arguments = json.loads(call.function.arguments)  # pyright: ignore
-                result = registry.dispatch(call.function.name, arguments)  # pyright: ignore
-                messages.append(
-                    {
-                        "role": "tool",
-                        "tool_call_id": call.id,
-                        "content": result,
-                    }
-                )
-
-            # Passo 3: chama novamente o modelo agora que os resultados das ferramentas estão em
-            # contexto. Esta segunda chamada produz a resposta textual final do modelo.
+            # Chama o modelo com as ferramentas disponíveis.
             response = client.chat.completions.create(
                 model=MODEL,
                 messages=messages,
+                extra_body=EXTRA_BODY,
                 tools=registry.get_schemas(),  # pyright: ignore
             )
+
             message = response.choices[0].message
+            # Se o modelo solicitou uma chamada de ferramenta, trata antes de produzir
+            # a resposta voltada ao usuário. Despacho mínimo viável: apenas uma rodada.
+            if message.tool_calls:
+                # Passo 1: registra a mensagem de chamada de ferramenta do modelo no histórico para que as
+                # mensagens de resultado da ferramenta subsequentes tenham algo a referenciar.
+                messages.append(message)  # pyright: ignore
 
-        # A partir daqui, `message` é a resposta textual final do modelo para este turno —
-        # seja da primeira chamada (sem ferramentas necessárias) ou da segunda (após o despacho).
-        assistant_text = message.content
-        messages.append({"role": "assistant", "content": assistant_text})  # pyright: ignore
+                # Passo 2: executa cada ferramenta solicitada e anexa seu resultado ao histórico,
+                # usando o tool_call_id correspondente para que o modelo possa emparelhá-los.
+                for call in message.tool_calls:
+                    arguments = json.loads(call.function.arguments)  # pyright: ignore
+                    result = registry.dispatch(call.function.name, arguments)  # pyright: ignore
+                    messages.append(
+                        {
+                            "role": "tool",
+                            "tool_call_id": call.id,
+                            "content": result,
+                        }
+                    )
 
-        print(f"\\nagent > {assistant_text}\\n")
+                # Passo 3: chama novamente o modelo agora que os resultados das ferramentas estão em
+                # contexto. Esta segunda chamada produz a resposta textual final do modelo.
+                response = client.chat.completions.create(
+                    model=MODEL,
+                    messages=messages,
+                    tools=registry.get_schemas(),  # pyright: ignore
+                )
+                message = response.choices[0].message
+
+            # A partir daqui, `message` é a resposta textual final do modelo para este turno —
+            # seja da primeira chamada (sem ferramentas necessárias) ou da segunda (após o despacho).
+            assistant_text = message.content
+            messages.append({"role": "assistant", "content": assistant_text})  # pyright: ignore
+
+            print(f"\\nagent > {assistant_text}\\n")
+    finally:
+        # Passo 2: desmonta o sandbox independentemente de como run() terminar.
+        # Isso roda em saída normal, em exceção, em Ctrl-C do usuário — mas
+        # NÃO em falhas graves (SIGKILL, queda de energia). A limpeza de órfãos
+        # em Sandbox.start() cuida desses casos no início da próxima sessão.
+        print("Stopping sandbox...")
+        sandbox.stop()
+        print("Sandbox stopped.")
 
 
 def run_reac_loop():
@@ -115,15 +133,16 @@ def run_reac_loop():
     setupClient()
 
     BUDGET_HIT_MESSAGE = """\\
-        You've reached the step budget for this turn (25 tool calls). Do not make
-        any more tool calls. Instead, respond directly to the user with:
+        Você atingiu o orçamento de passos deste turno (25 chamadas de ferramenta).
+        Não faça mais chamadas de ferramenta. Em vez disso, responda diretamente ao
+        usuário com:
 
-        1. What you accomplished in this turn.
-        2. What remains to be done.
-        3. What the user should ask next to continue the work.
+        1. O que você realizou neste turno.
+        2. O que ainda falta ser feito.
+        3. O que o usuário deve pedir em seguida para continuar o trabalho.
 
-        Your response will be the final message for this turn. The user will
-        reply to it and you can continue from there.
+        Sua resposta será a mensagem final deste turno. O usuário poderá respondê-la
+        e você poderá continuar a partir daí.
     """
 
     # Carrega o AGENTS.md e monta a lista inicial de mensagens.
@@ -141,22 +160,22 @@ def run_reac_loop():
     print("Agent ready. Type 'quit' or 'exit' to leave.\\n")
 
     while True:
-        # 1. Obtém a entrada do usuário
+        # 1. Obtém a entrada do usuário.
         user_input = input("you > ").strip()
 
-        # 2. Permite ao usuário sair de forma limpa
+        # 2. Permite ao usuário sair de forma limpa.
         if user_input in {"quit", "exit"}:
             print("Goodbye.")
             break
 
-        # Ignora linhas vazias sem fazer chamada ao modelo
+        # Ignora linhas vazias sem fazer chamada ao modelo.
         if not user_input:
             continue
 
-        # 3. Adiciona a mensagem do usuário ao histórico
+        # 3. Adiciona a mensagem do usuário ao histórico.
         messages.append({"role": "user", "content": user_input})
 
-        # Loop completo de despacho ReAct — substitui o despacho de uma única rodada
+        # Loop completo de despacho ReAct — substitui o despacho de uma única rodada.
         step_count = 0
         while True:
             response = client.chat.completions.create(

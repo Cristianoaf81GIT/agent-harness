@@ -1,10 +1,21 @@
 """Ferramenta Bash: a meta-ferramenta que dá ao agente acesso ao shell."""
 
-import subprocess
-
-from harness.config import ALLOW_LIST, BASH_TIMEOUT, DENY_LIST
-from harness.tools.filesystem import WORKSPACE
+from harness.config import ALLOW_LIST, DENY_LIST
+from harness.sandbox import Sandbox
 from harness.tools.registry import tool
+
+# Referência do sandbox no nível do módulo. Definida uma vez na inicialização pelo agent.py via
+# set_sandbox(). A ferramenta bash lê isso no momento da chamada. Este é o
+# menor passo acima de hardcoding — quem chama (agent.py) constrói a
+# dependência; o módulo que precisa dela a aceita no momento da configuração.
+_sandbox: Sandbox | None = None
+
+
+def set_sandbox(sb: Sandbox) -> None:
+    """Chamado pelo agent.py na inicialização para conectar o sandbox a este módulo."""
+    global _sandbox
+    _sandbox = sb
+
 
 # Caracteres que separam comandos encadeados no bash. Verificamos o primeiro
 # token de cada segmento, então `pip install foo && rm -rf /` faz com que tanto
@@ -47,15 +58,17 @@ def _check_policy(command: str) -> str | None:
     if DENY_LIST:
         for token in tokens:
             if token in DENY_LIST:
-                return f"[policy] '{token}' is on the deny-list — refusing to run."
+                return (
+                    f"[policy] '{token}' está na lista de negação — recusando executar."
+                )
 
     # Etapa 3: verificar a lista de permissões (vazia = permissiva, então pular quando vazia).
     if ALLOW_LIST:
         for token in tokens:
             if token not in ALLOW_LIST:
                 return (
-                    f"[policy] '{token}' is not on the allow-list — "
-                    f"refusing to run. Allow-list currently permits: "
+                    f"[policy] '{token}' não está na lista de permissões — "
+                    f"recusando executar. A lista de permissões atualmente permite: "
                     f"{', '.join(sorted(ALLOW_LIST))}."
                 )
 
@@ -84,58 +97,47 @@ def _combine_output(stdout: str, stderr: str) -> str:
 def bash(command: str) -> str:
     """Executa um comando bash no workspace e retorna sua saída combinada.
 
-    O comando é executado com o workspace como diretório de trabalho. A
-    interpretação completa do shell é aplicada — pipes, redirecionamentos,
-    expansão de variáveis e encadeamento de comandos funcionam como em um
-    terminal real.
+    O comando roda com o workspace como diretório de trabalho. A interpretação
+    completa do shell é aplicada — pipes, redirecionamentos, expansão de variáveis
+    e encadeamento de comandos funcionam como em um terminal real.
 
     Use bash para qualquer coisa que as ferramentas de sistema de arquivos ou git
-    não cubram: executar scripts, invocar utilitários do sistema (grep, find,
-    curl, wc, sort), instalar pacotes (pip install ...) ou executar código que o
-    agente escreveu em um arquivo (python script.py, node script.js).
+    não cubram: executar scripts, invocar utilitários do sistema (grep, find, curl,
+    wc, sort), instalar pacotes (pip install ...) ou executar código que o agente
+    escreveu em um arquivo (python script.py, node script.js).
 
     Retorna stdout seguido de stderr (quando não vazio). Códigos de saída
     diferentes de 0 são expostos com um prefixo [bash exit N] para que o modelo
     possa reconhecer falhas e se recuperar.
 
-    Os comandos estão sujeitos à política de lista de permissões e lista de
-    negação definida no topo deste módulo. Se a política recusar um comando,
-    um erro é retornado em vez de executá-lo.
+    Os comandos estão sujeitos à política de lista de permissões e lista de negação
+    definida no topo deste módulo. Se a política recusar um comando, um erro é
+    retornado em vez de executá-lo.
     """
 
-    # Verificação de política antes de tocar no subprocess. Rejeição rápida —
-    # nenhum shell invocado, nenhum efeito colateral, apenas a string de erro
-    # retornada ao modelo para que ele possa construir um comando diferente.
+    # Etapa 1: verificação de política antes de tocar no sandbox. Rejeição rápida —
+    # sem trabalho de contêiner, sem efeitos colaterais.
     policy_error = _check_policy(command)
     if policy_error:
         return policy_error
 
-    try:
-        # Etapa 1: executar o comando com o workspace como diretório de trabalho.
-        result = subprocess.run(
-            command,
-            shell=True,
-            cwd=WORKSPACE,
-            capture_output=True,
-            text=True,
-            timeout=BASH_TIMEOUT,
-            check=False,  # saídas diferentes de zero são expostas como texto, não lançadas
-        )
-    except subprocess.TimeoutExpired:
-        # Etapa 2a: em caso de timeout, informar explicitamente ao modelo o que
-        # aconteceu e qual deve ser seu próximo passo.
+    # Etapa 2: falhar de forma explícita se o sandbox não foi conectado. Isso não
+    # deveria acontecer no uso normal — agent.py chama set_sandbox() na inicialização —
+    # mas se acontecer, a mensagem de erro explica o que deu errado.
+    if _sandbox is None:
         return (
-            f"[bash timeout after {BASH_TIMEOUT}s] Command was killed. "
-            f"If this was expected to take longer, consider running it "
-            f"in pieces or breaking the work up."
+            "[bash error] Sandbox não inicializado. Isso é um bug do harness; "
+            "agent.py deveria ter chamado set_sandbox() na inicialização."
         )
 
-    # Etapa 2b: montar a saída que o modelo verá.
-    output = _combine_output(result.stdout, result.stderr) or "(no output)"
+    # Etapa 3: pedir ao sandbox para executar. Retorna (exit_code, stdout, stderr).
+    exit_code, stdout, stderr = _sandbox.execute(command)
 
-    # Etapa 3: prefixar um marcador de falha em saídas diferentes de zero, para
-    # que o modelo possa ver sucesso/falha rapidamente sem analisar códigos de saída.
-    if result.returncode != 0:
-        return f"[bash exit {result.returncode}] {output}"
+    # Etapa 4: combinar a saída. Mesmo auxiliar _combine_output de antes.
+    output = _combine_output(stdout, stderr) or "(sem saída)"
+
+    # Etapa 5: expor código de saída diferente de zero com o prefixo [bash exit N].
+    if exit_code != 0:
+        return f"[bash exit {exit_code}] {output}"
 
     return output
